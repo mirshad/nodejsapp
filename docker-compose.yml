@@ -1,0 +1,29 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: nodejs_api
+      POSTGRES_USER: nodejs_api
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD before starting Compose}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "nodejs_api", "-d", "nodejs_api"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+  api:
+    build: .
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET before starting Compose}
+      DATABASE_URL: postgresql://db:5432/nodejs_api
+      PGUSER: nodejs_api
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD before starting Compose}
+    ports:
+      - "127.0.0.1:${API_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

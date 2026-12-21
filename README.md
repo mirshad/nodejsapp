@@ -5,7 +5,7 @@ and reset when the server restarts. Set `DATABASE_URL` to persist them in Postgr
 
 ## Run locally
 
-Requires Node.js 20+ and npm.
+Requires Node.js 20+ and npm. Docker and CI use Node.js 24 LTS.
 
 ```sh
 npm install
@@ -26,6 +26,26 @@ URL (for example, `postgresql://localhost:5432/nodejs_api`) before starting the 
 The API creates its tables on startup; the database role needs permission to create
 them. With `DATABASE_URL` set, tests use a temporary schema in that database, so the
 test role also needs permission to create schemas. Use a dedicated test database.
+
+## Run with Docker Compose
+
+With Docker and Docker Compose installed, set separate secrets and start the
+API and PostgreSQL together. In Bash:
+
+```sh
+export JWT_SECRET="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
+export POSTGRES_PASSWORD="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
+docker compose up --build
+```
+
+In PowerShell, assign the same commands to `$env:JWT_SECRET` and
+`$env:POSTGRES_PASSWORD` instead. Compose also reads a local, untracked `.env`
+file; keep the same database password for the lifetime of the volume.
+Open `http://localhost:3000/health`, or set `API_PORT` for a different host
+port. `docker compose down` stops the services without deleting data;
+`docker compose down -v` also deletes the PostgreSQL volume.
+
+GitHub Actions runs `npm ci` and tests both storage modes on pushes and PRs.
 
 ## Endpoints
 
@@ -54,7 +74,7 @@ Any authenticated user can modify the shared item list.
 
 An item has a server-assigned numeric `id` and a `name`. For POST and PUT,
 send a JSON body with a non-empty string `name`; surrounding whitespace is
-trimmed. Invalid requests return 400, and unknown items or routes return 404.
+trimmed. Invalid inputs return 400, and unknown items or routes return 404.
 Errors use the JSON shape `{"error":"message"}`.
 
 ## Example
