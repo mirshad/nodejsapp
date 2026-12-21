@@ -1,6 +1,7 @@
 # Node.js Items API
 
-A small Express REST API. Items are stored in memory and reset when the server restarts.
+A small Express REST API. By default, items are stored in memory and reset
+when the server restarts. Set `DATABASE_URL` to store them in PostgreSQL.
 
 ## Run locally
 
@@ -14,6 +15,12 @@ npm start
 The default address is `http://localhost:3000`. To use another port, run
 `PORT=4000 npm start` in Bash or `$env:PORT = '4000'; npm start` in PowerShell.
 Run the test suite with `npm test`.
+
+For PostgreSQL, create an empty database, then set `DATABASE_URL` to its connection
+URL (for example, `postgresql://localhost:5432/nodejs_api`) before starting the API.
+The API creates its tables on startup; the database role needs permission to create
+them. With `DATABASE_URL` set, tests use a temporary schema in that database, so the
+test role also needs permission to create schemas. Use a dedicated test database.
 
 ## Endpoints
 
