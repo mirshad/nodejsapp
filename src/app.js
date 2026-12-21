@@ -1,15 +1,20 @@
 const express = require('express');
+const { createAuth } = require('./auth');
 const { createRepository } = require('./repository');
 
-function createApp({ repository = createRepository() } = {}) {
+function createApp({ repository = createRepository(), jwtSecret } = {}) {
   const app = express();
-  const { items } = repository;
+  const { items, users } = repository;
+  const auth = createAuth(users, jwtSecret);
 
   app.use(express.json());
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok' });
   });
+
+  app.post('/auth/register', auth.register);
+  app.post('/auth/login', auth.login);
 
   app.get('/items', async (req, res) => {
     res.json(await items.list());
@@ -39,18 +44,18 @@ function createApp({ repository = createRepository() } = {}) {
     res.json(item);
   });
 
-  app.post('/items', validateItem, async (req, res) => {
+  app.post('/items', auth.requireAuth, validateItem, async (req, res) => {
     const item = await items.create(res.locals.itemName);
     res.location(`/items/${item.id}`).status(201).json(item);
   });
 
-  app.put('/items/:id', validateItemId, validateItem, async (req, res) => {
+  app.put('/items/:id', auth.requireAuth, validateItemId, validateItem, async (req, res) => {
     const item = await items.update(res.locals.itemId, res.locals.itemName);
     if (!item) return res.status(404).json({ error: 'Item not found' });
     res.json(item);
   });
 
-  app.delete('/items/:id', validateItemId, async (req, res) => {
+  app.delete('/items/:id', auth.requireAuth, validateItemId, async (req, res) => {
     if (!await items.delete(res.locals.itemId)) {
       return res.status(404).json({ error: 'Item not found' });
     }

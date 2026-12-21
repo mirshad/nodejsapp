@@ -1,8 +1,12 @@
 const request = require('supertest');
 const { randomUUID } = require('node:crypto');
 const { Pool } = require('pg');
+const jwt = require('jsonwebtoken');
 const { createApp } = require('../src/app');
 const { createRepository } = require('../src/repository');
+
+const jwtSecret = 'test-only JWT secret, never use for a real deployment';
+const credentials = { email: 'reader@example.com', password: 'example-password' };
 
 let api;
 let repository;
@@ -28,7 +32,7 @@ beforeEach(async () => {
   } else {
     repository = createRepository();
   }
-  api = request(createApp({ repository }));
+  api = request(createApp({ repository, jwtSecret }));
 });
 
 afterAll(async () => {
@@ -43,21 +47,60 @@ afterAll(async () => {
   }
 });
 
+async function register() {
+  const { body } = await api.post('/auth/register').send(credentials).expect(201);
+  return body.token;
+}
+
+test('registers once, stores a hash, and returns a usable token on login', async () => {
+  expect(await register()).toEqual(expect.any(String));
+  const user = await repository.users.findByEmail(credentials.email);
+  expect(user.passwordHash).not.toBe(credentials.password);
+  await api.post('/auth/register').send({ ...credentials, email: ' Reader@Example.com ' })
+    .expect(409, { error: 'Email is already registered' });
+  const secondApi = request(createApp({ repository, jwtSecret }));
+  const { body } = await secondApi.post('/auth/login').send(credentials).expect(200);
+  await secondApi.post('/items').auth(body.token, { type: 'bearer' })
+    .send({ name: 'Notebook' }).expect(201);
+});
+
+test('rejects invalid credentials without revealing whether the user exists', async () => {
+  await api.post('/auth/register').send({ ...credentials, email: 'invalid' }).expect(400);
+  await api.post('/auth/register').send({ ...credentials, password: 'é'.repeat(37) }).expect(400);
+  await api.post('/auth/login').send({ ...credentials, password: 'short' }).expect(400);
+  await api.post('/auth/login').send(credentials).expect(401, { error: 'Invalid email or password' });
+  await register();
+  await api.post('/auth/login').send({ ...credentials, password: 'wrong-password' })
+    .expect(401, { error: 'Invalid email or password' });
+});
+
+test('rejects item writes without a valid Bearer token', async () => {
+  const error = { error: 'A valid Bearer token is required' };
+  const expired = jwt.sign({}, jwtSecret, { subject: '1', expiresIn: -1 });
+  await api.post('/items').send({ name: 'Notebook' })
+    .expect('WWW-Authenticate', 'Bearer').expect(401, error);
+  await api.put('/items/1').auth('not-a-token', { type: 'bearer' })
+    .send({ name: 'Notebook' }).expect(401, error);
+  await api.delete('/items/1').auth(expired, { type: 'bearer' }).expect(401, error);
+  await api.get('/items').expect(200, []);
+});
+
 test('reports health', async () => {
   await api.get('/health').expect(200, { status: 'ok' });
 });
 
 test('creates, lists, reads, updates, and deletes an item', async () => {
+  const token = await register();
   await api.get('/items').expect(200, []);
-  const created = await api.post('/items').send({ name: '  Notebook  ' })
+  const created = await api.post('/items').auth(token, { type: 'bearer' }).send({ name: '  Notebook  ' })
     .expect(201, { id: 1, name: 'Notebook' });
   expect(created.headers.location).toBe('/items/1');
   await api.get('/items').expect(200, [{ id: 1, name: 'Notebook' }]);
   await api.get(created.headers.location).expect(200, { id: 1, name: 'Notebook' });
-  await api.put('/items/1').send({ name: 'Sketchbook' })
+  await api.put('/items/1').auth(token, { type: 'bearer' }).send({ name: 'Sketchbook' })
     .expect(200, { id: 1, name: 'Sketchbook' });
   await api.get('/items/1').expect(200, { id: 1, name: 'Sketchbook' });
-  await api.delete('/items/1').expect(204, '');
+  await api.delete('/items/1').auth(token, { type: 'bearer' }).expect(204, '');
   await api.get('/items/1').expect(404, { error: 'Item not found' });
   await api.get('/items').expect(200, []);
 });
@@ -67,14 +110,16 @@ test('returns not found for a valid ID above the database integer range', async 
 });
 
 test.each([{}, { name: 123 }, { name: '  ' }, { name: 'a\0b' }])('rejects invalid item %j', async (body) => {
-  await api.post('/items').send(body)
+  const token = await register();
+  await api.post('/items').auth(token, { type: 'bearer' }).send(body)
     .expect(400, { error: 'name must be a non-empty string' });
   await api.get('/items').expect(200, []);
 });
 
 test('rejects invalid updates without changing items', async () => {
-  await api.post('/items').send({ name: 'Notebook' }).expect(201);
-  await api.put('/items/1').send({ name: null })
+  const token = await register();
+  await api.post('/items').auth(token, { type: 'bearer' }).send({ name: 'Notebook' }).expect(201);
+  await api.put('/items/1').auth(token, { type: 'bearer' }).send({ name: null })
     .expect(400, { error: 'name must be a non-empty string' });
   await api.get('/items/1').expect(200, { id: 1, name: 'Notebook' });
 });
@@ -84,9 +129,10 @@ test.each(['abc', '0', '1.5', '9007199254740992'])('rejects invalid ID %s', asyn
 });
 
 test('returns JSON for unknown routes and malformed or oversized bodies', async () => {
+  const token = await register();
   await api.get('/unknown').expect(404, { error: 'Route not found' });
-  await api.post('/items').type('json').send('{"name":')
+  await api.post('/items').auth(token, { type: 'bearer' }).type('json').send('{"name":')
     .expect(400, { error: 'Invalid JSON' });
-  await api.post('/items').send({ name: 'x'.repeat(102401) })
+  await api.post('/items').auth(token, { type: 'bearer' }).send({ name: 'x'.repeat(102401) })
     .expect(413, { error: 'Request body is too large' });
 });
