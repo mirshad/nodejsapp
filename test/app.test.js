@@ -89,6 +89,29 @@ test('reports health', async () => {
   await api.get('/health').expect(200, { status: 'ok' });
 });
 
+test('serves Swagger UI and documents public routes and protected item writes', async () => {
+  await api.get('/docs').expect(301).expect('Location', '/docs/');
+  await api.get('/docs/').expect(200).expect('Content-Type', /html/).expect(/Swagger UI/);
+  await api.get('/docs/swagger-ui-init.js').expect(200).expect(/openapi\.json/);
+  const { body: spec } = await api.get('/docs/openapi.json').expect(200);
+  expect(spec.openapi).toBe('3.0.3');
+  expect(spec.components.securitySchemes.bearerAuth).toEqual({
+    type: 'http', scheme: 'bearer', bearerFormat: 'JWT',
+  });
+  for (const [path, method] of [
+    ['/items', 'post'], ['/items/{id}', 'put'], ['/items/{id}', 'delete'],
+  ]) {
+    expect(spec.paths[path][method].security).toEqual([{ bearerAuth: [] }]);
+  }
+  for (const [path, method] of [
+    ['/health', 'get'], ['/items', 'get'], ['/items/{id}', 'get'],
+    ['/auth/register', 'post'], ['/auth/login', 'post'],
+  ]) {
+    expect(spec.paths[path][method]).toBeDefined();
+    expect(spec.paths[path][method].security).toBeUndefined();
+  }
+});
+
 test('creates, lists, reads, updates, and deletes an item', async () => {
   const token = await register();
   await api.get('/items').expect(200, []);

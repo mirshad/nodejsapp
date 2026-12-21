@@ -29,6 +29,10 @@ test role also needs permission to create schemas. Use a dedicated test database
 
 ## Endpoints
 
+Open [Swagger UI](http://localhost:3000/docs) to try these endpoints, or
+download the [OpenAPI JSON](http://localhost:3000/docs/openapi.json).
+In Swagger UI, use **Authorize** with a token returned by registration or login.
+
 | Method | Path | Bearer token | Success |
 | --- | --- | --- | --- |
 | GET | `/health` | No | 200 with `{"status":"ok"}` |
@@ -39,6 +43,8 @@ test role also needs permission to create schemas. Use a dedicated test database
 | POST | `/items` | Yes | 201 with the created item and a `Location` header |
 | PUT | `/items/:id` | Yes | 200 with the updated item |
 | DELETE | `/items/:id` | Yes | 204 with no body |
+| GET | `/docs` | No | 200 with Swagger UI after a redirect |
+| GET | `/docs/openapi.json` | No | 200 with the OpenAPI specification |
 
 Register and log in with JSON containing an `email` and a `password`
 (at least 8 characters and no more than 72 UTF-8 bytes). Passwords are stored
