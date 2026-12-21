@@ -4,6 +4,8 @@ const { createAuth } = require('./auth');
 const openapi = require('./openapi');
 const { createRepository } = require('./repository');
 
+const docsOptions = { swaggerOptions: { url: './openapi.json' } };
+
 function createApp({ repository = createRepository(), jwtSecret } = {}) {
   const app = express();
   const { items, users } = repository;
@@ -21,9 +23,8 @@ function createApp({ repository = createRepository(), jwtSecret } = {}) {
   app.get('/docs/openapi.json', (req, res) => {
     res.json(openapi);
   });
-  app.use('/docs', swaggerUi.serve, swaggerUi.setup(null, {
-    swaggerOptions: { url: './openapi.json' },
-  }));
+  app.use('/docs', swaggerUi.serveFiles(null, docsOptions));
+  app.get('/docs/', swaggerUi.setup(null, docsOptions));
 
   app.get('/items', async (req, res) => {
     res.json(await items.list());

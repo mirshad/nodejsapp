@@ -93,6 +93,7 @@ test('serves Swagger UI and documents public routes and protected item writes', 
   await api.get('/docs').expect(301).expect('Location', '/docs/');
   await api.get('/docs/').expect(200).expect('Content-Type', /html/).expect(/Swagger UI/);
   await api.get('/docs/swagger-ui-init.js').expect(200).expect(/openapi\.json/);
+  await api.get('/docs/not-an-endpoint').expect(404, { error: 'Route not found' });
   const { body: spec } = await api.get('/docs/openapi.json').expect(200);
   expect(spec.openapi).toBe('3.0.3');
   expect(spec.components.securitySchemes.bearerAuth).toEqual({
